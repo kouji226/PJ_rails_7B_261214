@@ -1,0 +1,3 @@
+
+class MaterialIssue < ApplicationRecord
+end

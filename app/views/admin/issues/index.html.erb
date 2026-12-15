@@ -1,0 +1,282 @@
+# app\views\admin\issues\index.html.erb
+
+<meta name="turbo-visit-control" content="reload">
+<h1>入出庫情報 解析画面</h1>
+
+<!-- 日付フィルタ -->
+<form method="get">
+  <label>開始日</label>
+  <input type="date" name="from" value="<%= params[:from] %>">
+
+  <label>終了日</label>
+  <input type="date" name="to" value="<%= params[:to] %>">
+
+  <label>品目</label>
+  <select name="item_id">
+    <% @items.each do |item| %>
+      <option value="<%= item.id %>" <%= "selected" if item.id.to_s == @item_id.to_s %>>
+        <%= "#{item.code} : #{item.name}" %>
+      </option>
+    <% end %>
+  </select>
+
+  <button type="submit">更新</button>
+</form>
+
+<br>
+<a>http://localhost:3077/admin/dashboard/inventory_value
+http://localhost:3077/admin/dashboard/profit
+http://localhost:3077/admin/tech_keywords</a>
+
+<div style="display: flex; gap: 20px; flex-wrap: wrap;">
+  <%= button_to "6月1日 在庫生成",
+    generate_june_first_day_admin_issues_path(
+      from: params[:from],
+      to: params[:to],
+      item_id: params[:item_id]
+    ),
+    method: :post %>
+
+  <%= form_with url: generate_daily_admin_issues_path, method: :post do %>
+    <input type="date" name="date">
+
+    <input type="hidden" name="from" value="<%= params[:from] %>">
+    <input type="hidden" name="to" value="<%= params[:to] %>">
+    <input type="hidden" name="item_id" value="<%= params[:item_id] %>">
+
+    <button type="submit">入出庫生成</button>
+  <% end %>
+
+</div>
+
+<h3>全体集計</h3>
+
+<table border="1">
+  <tr>
+    <th>項目</th>
+    <th>値</th>
+    <th>対応ファイル</th>
+  </tr>
+
+  <tr>
+    <td>品目数</td>
+    <td><%= @item_count %></td>
+    <td>inventory.csv（初期在庫）</td>
+  </tr>
+
+  <tr>
+    <td>出庫件数</td>
+    <td><%= @issue_count %></td>
+    <td>issue.csv（5月一括）</td>
+  </tr>
+
+  <tr>
+    <td>入庫件数</td>
+    <td><%= @receipt_count %></td>
+    <td>receipt.csv（5月一括）</td>
+  </tr>
+
+  <tr>
+    <td colspan="3">
+      ※6月以降は日次ファイル：  
+      例）2026-06-01_issue.csv / 2026-06-01_receipt.csv
+    </td>
+  </tr>
+</table>
+
+<hr>
+
+<hr>
+
+<h3>CSV出力ファイル（<%= @target_date %>）</h3>
+
+<table border="1">
+  <tr>
+    <th>種類</th>
+    <th>パス</th>
+  </tr>
+
+  <tr>
+    <td>出庫CSV</td>
+    <td><%= @csv_issue_path %></td>
+  </tr>
+
+  <tr>
+    <td>入庫CSV</td>
+    <td><%= @csv_receipt_path %></td>
+  </tr>
+</table>
+
+<% if File.exist?(@csv_issue_path) %>
+  <%= link_to "出庫CSVダウンロード", "/tmp/#{File.basename(@csv_issue_path)}" %>
+<% end %>
+
+<details>
+  <summary>出庫データ一覧</summary>
+
+  <% if @issues.blank? %>
+    <p>出庫データがありません</p>
+  <% end %>
+
+  <table border="1">
+    <tr>
+      <th>日付</th>
+      <th>品目</th>
+      <th>数量</th>
+    </tr>
+
+    <% @issues.each do |i| %>
+      <tr>
+        <td><%= i.occurred_on %></td>
+        <td><%= i.item&.name %></td>
+        <td><%= i.quantity %></td>
+      </tr>
+    <% end %>
+  </table>
+</details>
+
+<br>
+
+<details>
+  <summary>入庫データ一覧</summary>
+
+  <% if @receipts.blank? %>
+    <p>入庫データがありません</p>
+  <% end %>
+
+
+  <table border="1">
+    <tr>
+      <th>日付</th>
+      <th>品目</th>
+      <th>数量</th>
+    </tr>
+
+    <% @receipts.each do |r| %>
+      <tr>
+        <td><%= r.received_on %></td>
+        <td><%= r.item&.name %></td>
+        <td><%= r.quantity %></td>
+      </tr>
+    <% end %>
+  </table>
+</details>
+
+<hr>
+
+<canvas id="stockChart"></canvas>
+
+<!-- ✅ Chart.js -->
+<script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+
+<script>
+
+document.addEventListener("DOMContentLoaded", function () {
+  console.log("JS開始");
+
+  const chartCanvas = document.getElementById('stockChart');
+
+  console.log("canvas確認", chartCanvas);
+
+  if (!chartCanvas) {
+    console.log("canvasなし");
+    return;
+  }
+
+  const labels = <%= raw @labels.to_json %>;
+  const stocks = <%= raw @values.to_json %>;
+  const values = <%= raw @value_data.to_json %>;
+
+  console.log(labels, stocks, values);
+
+  new Chart(chartCanvas, {
+    type: 'line',
+    data: {
+      labels: labels,
+      datasets: [
+        {
+          label: '在庫量',
+          data: stocks,
+          borderColor: 'blue',
+          yAxisID: 'y'
+        },
+        {
+          label: '在庫金額',
+          data: values,
+          borderColor: 'red',
+          yAxisID: 'y1'
+        }
+      ]
+    },
+    options: {
+      responsive: true,
+      scales: {
+        y: {
+          type: 'linear',
+          position: 'left'
+        },
+        y1: {
+          type: 'linear',
+          position: 'right',
+          grid: {
+            drawOnChartArea: false
+          }
+        }
+      }
+    }
+  });
+});
+
+</script>
+
+<hr>
+
+<h3>異常検知</h3>
+
+<% if @alerts.present? %>
+  <ul>
+    <% @alerts.each do |alert| %>
+      <li style="color: red;"><%= alert %></li>
+    <% end %>
+  </ul>
+<% else %>
+  <p>異常はありません</p>
+<% end %>
+
+<h3>日次データ（在庫推移の内訳）</h3>
+
+<% if @daily_data.present? %>
+  <table border="1">
+    <tr>
+      <th>日付</th>
+      <th>出庫</th>
+      <th>入庫</th>
+      <th>在庫</th>
+    </tr>
+
+    <% @daily_data.each do |date, data| %>
+      <tr>
+        <td><%= date %></td>
+        <td><%= data[:issued] %></td>
+        <td><%= data[:received] %></td>
+        <td><%= data[:stock] %></td>
+      </tr>
+    <% end %>
+  </table>
+<% else %>
+  <p>日付を指定すると表示されます</p>
+<% end %>
+<%= link_to "７号機（入出庫解析）",
+              admin_issues_path,
+              target: "_blank" %>
+<%= link_to "全在庫",
+              admin_dashboard_inventory_value_path,
+              target: "_blank" %>
+<%= link_to "利益",
+              admin_dashboard_profit_path,
+              target: "_blank" %>
+<%= link_to "言語分析基盤",
+              admin_tech_keywords_path,
+              target: "_blank" %>
+
+<p>Find me in app/views/admin/issues/index.html.erb</p>

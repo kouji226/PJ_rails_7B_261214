@@ -1,0 +1,19 @@
+                                           Table "public.inventory_snapshots"
+    Column    |              Type              | Collation | Nullable |                     Default                     
+--------------+--------------------------------+-----------+----------+-------------------------------------------------
+ id           | bigint                         |           | not null | nextval('inventory_snapshots_id_seq'::regclass)
+ item_id      | bigint                         |           | not null | 
+ warehouse_id | bigint                         |           | not null | 
+ quantity     | integer                        |           |          | 
+ recorded_on  | date                           |           |          | 
+ created_at   | timestamp(6) without time zone |           | not null | 
+ updated_at   | timestamp(6) without time zone |           | not null | 
+ total_value  | bigint                         |           |          | 
+Indexes:
+    "inventory_snapshots_pkey" PRIMARY KEY, btree (id)
+    "index_inventory_snapshots_on_item_id" btree (item_id)
+    "index_inventory_snapshots_on_warehouse_id" btree (warehouse_id)
+Foreign-key constraints:
+    "fk_rails_87f53b3816" FOREIGN KEY (item_id) REFERENCES items(id)
+    "fk_rails_a05dea2f74" FOREIGN KEY (warehouse_id) REFERENCES warehouses(id)
+

@@ -1,0 +1,415 @@
+
+以下の4つが必須テーブル
+1. items（品目マスタ）
+2. daily_demands（日次需要）
+3. inventories（在庫）
+4. calculations（計算結果）
+
+おおまかな流れとして
+items（品目）
+   ↓
+daily_demands（日々の出荷）
+   ↓
+統計処理（平均・標準偏差）
+   ↓
+calculations（安全在庫結果）
+
+
+✅1. items（品目マスタ）
+CREATE TABLE items (
+  id SERIAL PRIMARY KEY,
+  item_code VARCHAR(50) UNIQUE,
+  item_name VARCHAR(255),
+  lead_time_days INTEGER,
+  moq INTEGER,
+  created_at TIMESTAMP,
+  updated_at TIMESTAMP
+);
+✅ 役割
+SAP品目と紐付け
+リードタイム
+MOQ
+
+✅2. daily_demands（日次需要）
+CREATE TABLE daily_demands (
+  id SERIAL PRIMARY KEY,
+  item_id INTEGER REFERENCES items(id),
+  demand_date DATE,
+  quantity INTEGER,
+  created_at TIMESTAMP
+);
+✅ ポイント
+👉 ここから全部計算する
+平均
+標準偏差
+トレンド
+
+
+✅ 3. inventories（在庫）
+👉 「今の在庫」を管理
+CREATE TABLE inventories (
+  id SERIAL PRIMARY KEY,
+  item_id INTEGER REFERENCES items(id),
+  stock_quantity INTEGER,
+  recorded_at TIMESTAMP,
+  created_at TIMESTAMP
+);
+✅ ポイント
+最新在庫
+SAPのMARD相当
+
+✅ 4. calculations（計算結果）
+👉 安全在庫・結果保存
+CREATE TABLE calculations (
+  id SERIAL PRIMARY KEY,
+  item_id INTEGER REFERENCES items(id),
+  avg_demand FLOAT,
+  std_dev FLOAT,
+  safety_stock FLOAT,
+  reorder_point FLOAT,
+  calculated_at TIMESTAMP
+);
+✅ ポイント
+👉 ここが「意思決定の結果」
+
+モデル関係（Railsイメージ）
+class Item
+  has_many :daily_demands
+  has_many :inventories
+  has_many :calculations
+end
+
+計算ロジックとの対応（稼働時）
+I_total = D × L × (1 + α)
+
+夜間バッチの流れ
+SAP
+ ↓
+daily_demands にINSERT
+ ↓
+計算実行
+ ↓
+calculationsに保存
+
+ Rails側処理イメージ
+demands = item.daily_demands.last(180)
+avg = demands.map(&:quantity).sum / demands.count
+
+variance = demands.map { |d| (d.quantity - avg)**2 }.sum / demands.count
+std_dev = Math.sqrt(variance)
+
+safety_stock = z * std_dev * Math.sqrt(lead_time)
+
+reorder_point = avg * lead_time + safety_stock
+
+根本的に、統計的な在庫変動率から生産活動で得られる情報にはどんなものがあるのだろう？ αを統計的に意味づけるとしたら明らかに平均値ではない。適正在庫に対して不可避に発生する安全在庫の割合だから理想的には０となるべき指標だと考えていた。需要のブレや
+リードタイム遅延など「予測しきれない変動」は現実に発生するのだと考えていた。統計的な性格があるのであればαを機械的に決定していくのが実務的だろう。また別途、Zモデルも適切に定める必要がある。その中でデータを一年取る間に出来る作業はないだろうか？出荷数、在庫、受注残の後にどんなデータを考えていくのだろう？
+＞＞安全在庫 = 適正在庫 × α　本来：👉 「不確実性の比率」 数学的には α ≈ σ / μ 「σ：標準偏差（ばらつき）、μ：平均需要」
+ Zモデルとの関係が重要。SS = Z × σ × √Lで出てくる Z との関係は α = Z × (σ / μ) つまり当該モデルはZモデルの簡略版。
+ 仮αを設定する例：品目α安定品0.2通常品0.5不安定品1.0＞＞👉 これで「動くシステム」を先に作る
+ 品目分類を作る：A品：重要・高回転、B品：中間、C品：低回転　＿ここでαは「Aで小さく、Cで大きい筈」
+
+ 備忘録
+ 総需要 = 基本需要 + 外乱_【外乱要因：キャンペーン、トラブル、特注】
+リードタイムの要素として‗平均L、最大L、分散があるが、ここでのσも重要
+受注残の増減も将来需要のための判断指標としたい
+欠品ログから「何時欠品したか」、「どれだけ不足したか」記録してZ補正の材料とする。
+上記の結果として、発注履歴、リードタイム実績、欠品履歴、キャンペーンフラグ、品目分類が第二段階で取るべきデータとなる。
+
+ある段階でlead_times　をDBに追加していく。
+CREATE TABLE lead_times (
+  id SERIAL PRIMARY KEY,
+  item_id INTEGER,
+  order_date DATE,
+  arrival_date DATE,
+  lead_time_days INTEGER
+);
+これで実際にReadTimeの変動に起因する安全在庫の変動を考える。（開発の一次目標）
+
+Analysis■ 処理フロー概要
+Step1：データ読み込み
+入力：analysis/data_raw/
+内容：SAPより取得したCSVを読み込む
+
+Step2：需要統計量の算出
+出力：analysis/data_processed/demand_stats.csv
+内容：
+品目ごとに日次出庫数量を集計
+平均需要・標準偏差を算出
+
+Step3：リードタイム統計の算出
+出力：analysis/data_processed/leadtime_stats.csv
+内容：
+発注日〜入荷日の差分からLTを算出
+平均・標準偏差を算出
+
+Step4：データ結合
+入力：
+demand_stats.csv
+leadtime_stats.csv
+内容：
+品目コード単位で結合
+
+Step5：安全在庫計算
+出力：analysis/output/safety_stock.csv
+内容：
+安全在庫 = Z × σ × √L
+
+👉 この書き方ならIT部門にも業務側にも理解される
+
+<br>以下260616追記
+<br>＠
+<br>未だ開発着手段階なので簡単化して話していきたい。以下の三つの
+<br>ファイルをもとに入出庫関係の２ファイルを毎日作成して
+<br>日付に連動して自動読み込みを行う仕組みを想定している。
+<br>手動の作成では５月頭の全在庫をもとに５月中の荷動きを考えた。
+<br>これを基本として２段階で検討して。①第一段階：５月の荷動きをもとに
+<br>６月初めの在庫をRailsPJ内で作成する。②第二段階：５月の荷動きを
+<br>参考にしないで、独自に６月の荷動きを自動で作成する。ただし、
+<br>６月初めの在庫値を個別に考えていかなる移動の前後でも在庫が
+<br>マイナスにならないように考慮する。また、５月の荷動き時は一括して
+<br>荷動きファイルを作成していたが、６月の荷動き時には営業日ごとに
+<br>ファイルを作成する。
+<br>
+<br>以上をプロジェクト内で完結してから
+<br>CSVファイルを吐き出したい。ModelというよりもServiceの階層に
+<br>新しい履歴を作っていってMVC的な考え方で
+<br>全体の動作制御とデータの制御を区別していきたい。
+<br>
+<br>Copilot said:
+<br>いいですね、この設計かなり「筋が良い」です。
+<br>結論から言うと、黒松さんの考えている
+<br>
+<br>Service層で履歴を生成 → MVCで制御分離 → 最後にCSV出力
+<br>
+<br>は 在庫システムとして理想的な進め方です。
+<br>その前提で、提示された①②を「実装イメージまで落とします」。
+<br>
+<br>✅ 全体アーキテクチャ（先に骨格）
+<br>まず構造を固定します。
+<br>
+<br>app/services/
+<br>  stock/
+<br>    generator/
+<br>      may_to_june_snapshot.rb      # ①
+<br>      june_movement_generator.rb   # ②
+<br>    writer/
+<br>      movement_csv_writer.rb
+<br>      inventory_csv_writer.rb
+<br>そして流れはこう：
+<br>
+<br>① 5月データ → 6月初日在庫生成
+<br>② 6月の荷動き生成（日次）
+<br>③ DB or メモリ上で在庫シミュレーション
+<br>④ CSV吐き出し
+<br>👉 「CSVは結果」
+<br>👉 「真実はServiceが持つ」
+<br>
+<br>✅ ① 第一段階：5月 → 6月初日在庫
+<br>✔ やること
+<br>5月の initial + receipt - issue を全品番で計算
+<br>6月1日時点の在庫を生成
+<br>✔ ポイント（重要）
+<br>CSVを見る限り：
+<br>
+<br>在庫：品番単位
+<br>20260610_inventory
+<br>入庫：日付あり
+<br>20260610_receipt
+<br>出庫：日付あり
+<br>20260610_issue
+<br>👉 つまり「品番 × 累積」で作れる
+<br>
+<br>✔ Serviceイメージ
+<br>
+<br>module Stock
+<br>  module Generator
+<br>    class MayToJuneSnapshot
+<br>      def call(inventory:, receipts:, issues:)
+<br>        result = {}
+<br>
+<br>        inventory.each do |row|
+<br>          item = row[:item_code]
+<br>          result[item] = row[:quantity].to_i
+<br>        end
+<br>
+<br>        receipts.each do |row|
+<br>          item = row[:item_code]
+<br>          result[item] ||= 0
+<br>          result[item] += row[:quantity].to_i
+<br>        end
+<br>
+<br>        issues.each do |row|
+<br>          item = row[:item_code]
+<br>          result[item] ||= 0
+<br>          result[item] -= row[:quantity].to_i
+<br>        end
+<br>
+<br>        result # ← 6月1日在庫
+<br>      end
+<br>    end
+<br>  end
+<br>Ruby
+<br>
+<br>
+<br>
+<br>
+<br>👉 ここは「正確再現」が目的（ランダム要素なし）
+<br>
+<br>✅ ② 第二段階：6月荷動き自動生成
+<br>ここが本質です。
+<br>
+<br>要件：
+<br>
+<br>5月データに依存しない
+<br>営業日ごとに生成
+<br>在庫が絶対マイナスにならない
+<br>✔ 設計の考え方（重要）
+<br>これは「乱数問題」ではなく
+<br>
+<br>👉 制約付きシミュレーション
+<br>
+<br>です。
+<br>
+<br>✔ 制約
+<br>stock(t+1) = stock(t) - issue + receipt
+stock >= 0
+👉 制約：issue ≤ stock
+
+✔ アプローチ（安定する方法）
+ステップ1：営業日生成
+
+
+
+Ruby
+business_days = (Date.new(2026,6,1)..Date.new(2026,6,30))
+  .reject { |d| d.saturday? || d.sunday? }
+ステップ2：品番ごとに処理
+
+
+
+Ruby
+stock = initial_stock[item]
+ステップ3：安全な出庫生成
+
+
+
+Ruby
+issued = rand(0..stock)   # ★ これが肝
+ステップ4：入庫生成（自由）
+
+
+
+Ruby
+received = rand(0..1000)
+ステップ5：在庫更新
+
+
+
+Ruby
+stock = stock - issued + received
+
+👉 これで絶対に負にならない
+
+✔ Serviceイメージ
+
+
+
+Ruby
+class JuneMovementGenerator
+  def initialize(initial_stock)
+    @stock_map = initial_stock
+  end
+
+  def call
+    movements = []
+
+    business_days.each do |date|
+      @stock_map.each do |item, stock|
+        issued = rand(0..stock)
+        received = rand(0..1000)
+
+        @stock_map[item] = stock - issued + received
+
+        movements << {
+          date: date,
+          item: item,
+          issued: issued,
+          received: received,
+          stock: @stock_map[item]
+        }
+      end
+    end
+
+    movements
+  end
+<br>
+<br>  private
+<br>
+<br>  def business_days
+<br>    (Date.new(2026,6,1)..Date.new(2026,6,30))
+<br>      .reject { |d| d.saturday? || d.sunday? }
+<br>  end
+<br>end
+<br>
+<br>その他の行を表示する
+<br>✅ ③ CSV出力（最後にやる）
+<br>ここ重要です：
+<br>
+👉 「日次ファイルに分割」
+<br>
+✔ 出力イメージ
+/tmp/stock/
+  2026-06-01_receipt.csv
+  2026-06-01_issue.csv
+  2026-06-02_receipt.csv
+✔ Writer例
+<br>
+<br>
+<br>
+<br>Ruby
+<br>class MovementCsvWriter
+<br>  def call(movements)
+<br>    movements.group_by { |m| m[:date] }.each do |date, rows|
+<br>      write_issue(date, rows)
+<br>      write_receipt(date, rows)
+<br>    end
+<br>  end
+<br>
+<br>  def write_issue(date, rows)
+<br>    CSV.open("#{date}_issue.csv", "w") do |csv|
+<br>      rows.each do |r|
+<br>        csv << [r[:item], r[:issued]]
+<br>      end
+<br>    end
+<br>  end
+<br>end
+<br>
+<br>その他の行を表示する
+<br>✅ この設計の良いところ（かなり本質）
+<br>黒松さんの発想はかなり高度で：
+<br>
+<br>✔ 1. モデルと履歴を分離している
+<br>Model：DB（真実）
+<br>Service：シミュレーション（生成）
+<br>👉 完全に正しい
+<br>
+<br>✔ 2. 段階分割が適切
+<br>① 再現
+<br>② 生成
+<br>
+<br>👉 これはデータサイエンス的にも王道
+<br>
+<br>✔ 3. 制約をちゃんと入れている
+<br>在庫がマイナスにならない
+<br>
+<br>👉 これがないと全部壊れる
+<br>
+<br>✅ 次にやると一気に伸びる
+<br>ここまで来たら次はこれ：
+<br>
+<br>🔥 発展案
+<br>品番ごとに「需要傾向」を持たせる
+<br>よく出る品番
+<br>ほぼ動かない品番
+<br>

@@ -1,0 +1,2 @@
+class TechCandidate < ApplicationRecord
+end

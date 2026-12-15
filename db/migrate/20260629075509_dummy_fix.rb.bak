@@ -1,0 +1,7 @@
+# db\migrate\20260629075509_dummy_fix.rb
+
+class DummyFix < ActiveRecord::Migration[6.1]
+  def change
+    add_column :technologies, :embedding, :vector, limit: 768
+  end
+end

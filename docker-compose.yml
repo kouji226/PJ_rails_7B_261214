@@ -1,0 +1,41 @@
+version: "3.9"
+
+services:
+  app:
+    build: .
+    container_name: app_7
+    ports:
+      - "3077:3000"
+    depends_on:
+      - db
+      - redis
+    environment:
+      DB_HOST: db
+      DB_PORT: 54377       # 54377 に変更
+      DB_USER: rails_user
+      DB_PASSWORD: dirac700226
+      RAILS_ENV: development
+    volumes:
+      - .:/app
+
+  db:
+    image: postgres:15
+    container_name: db_7
+    ports:
+      - "54377:54377"      # 54377:54377 に変更
+    environment:
+      POSTGRES_USER: rails_user
+      POSTGRES_PASSWORD: dirac700226
+      POSTGRES_DB: pj_rails_7_restore
+    command: ["postgres", "-p", "54377"] # Postgres自体の起動ポートも54377に変更
+    volumes:
+      - db_data_7:/var/lib/postgresql/data
+
+  redis:
+    image: redis:7
+    container_name: redis_7
+    ports:
+      - "6377:6379"
+
+volumes:
+  db_data_7:

@@ -1,0 +1,19 @@
+<h1>キーワード選択</h1>
+
+<table>
+  <% @candidates.each do |c| %>
+    <tr>
+      <td><%= c.name %></td>
+      <td>
+        <% if c.selected %>
+          ✅
+        <% else %>
+          ❌
+        <% end %>
+      </td>
+      <td>
+        <%= link_to "切替", admin_tech_candidate_path(c), method: :patch %>
+      </td>
+    </tr>
+  <% end %>
+</table>

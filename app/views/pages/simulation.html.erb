@@ -1,0 +1,192 @@
+# app\views\pages\simulation.html.erb
+
+<h1 style="font-size: 4em;">安全在庫シミュレーション（運用前）</h1>
+<p style="font-size: 2em;">260519 SAP非連動 ⇒ σ（ばらつき）、分散は後日実装予定。</p>
+
+<%= form_with url: simulation_calc_path, method: :post, local: true do %>
+
+  <div style="font-size: 2em; display: flex; align-items: center; margin-bottom: 10px;">
+    <label style="width: 300px;">部品品目コード：</label>
+    <%= text_field_tag :item_code, params[:item_code] || "3ttl-44AD5431-20", size: 30 %>
+  </div>
+
+  <div style="font-size: 2em; display: flex; align-items: center; margin-bottom: 10px;">
+    <label style="width: 300px;">需要（カンマ区切り）：</label>
+    <%= text_field_tag :demands, params[:demands] || "100,120,90,110", size: 50 %>
+  </div>
+
+  <div style="font-size: 2em; display: flex; align-items: center; margin-bottom: 10px;">
+    <label style="width: 300px;">リードタイム（日）：</label>
+    <%= number_field_tag :lead_time, params[:lead_time] || 10 %>
+  </div>
+
+
+  <div style="font-size: 2em; display: flex; align-items: center; gap: 20px;">
+    <label style="width: 300px;">α係数：</label>
+    <button type="button" onclick="changeAlpha(-0.01)">－</button>
+
+    <input type="range" id="alphaSlider"
+           min="0" max="0.5" step="0.01"
+           value="<%= params[:alpha] || 0.2 %>">
+
+    <button type="button" onclick="changeAlpha(0.01)">＋</button>
+
+    <span id="alphaValue"><%= params[:alpha] || 0.2 %></span>
+
+    <!-- hiddenで送信 -->
+    <%= hidden_field_tag :alpha, params[:alpha] || 0.2, id: "alphaHidden" %>
+  </div>
+
+  <br>
+
+  <%= submit_tag "計算", style: "font-size: 2em; padding: 15px 20px;" %>
+  
+  <br> <br>
+  <div style="font-size: 1.5em; display: flex; align-items: margin-bottom: 30px;">
+    <label style="width: 300px;">部品販売中止に伴う対応数<br>【本機能は準備中です】：</label>
+    <%= number_field_tag :years, params[:years] || 5 %>
+  </div>
+<% end %>
+
+<br>
+
+<p style="font-size: 2em; line-height: 1.8;">
+この画面はこういう“仮想業務”を表しています👇<br><br>
+👉 「この品目、どれくらい在庫持てばいい？」
+</p>
+
+<!-- ★★これが無いと結果出ない -->
+<% if @results.present? %>
+  <hr>
+
+  <div style="display: flex; gap: 50px;">
+
+    <!-- 左側：結果 -->
+    <div style="width: 50%;">
+
+      <h2 style="font-size: 3em;">結果（α比較）</h2>
+
+      <div style="font-size: 2em; line-height: 1.8;">
+        品目：<strong><%= params[:item_code] %></strong><br><br>
+
+        <% @results.each do |r| %>
+          <div style="margin-bottom: 15px;">
+            α=<strong><%= r[:alpha] %></strong><br>
+            ・安全在庫：<%= r[:safety_stock].round(2) %>
+            /総在庫　：<%= r[:total_stock].round(2) %><br>
+          </div>
+        <% end %>
+      </div>
+
+      <h3 style="font-size: 2.5em;">解釈</h3>
+      <div style="font-size: 2em; line-height: 1.8;">
+        ・αが高い → 在庫増 → コスト増 / 欠品リスク減<br>
+        ・αが低い → 在庫減 → コスト減 / 欠品リスク増<br>
+      </div>
+
+    </div>
+
+    <div style="font-size: 2em; margin-top: 20px;">
+  生涯必要量：<%= @lifetime_demand.round %>
+</div>
+
+<% if @results.first[:total_stock] > @lifetime_demand %>
+  <div style="color: red; font-size: 2em;">
+    ⚠ 生涯在庫を超過（買いすぎ）
+  </div>
+<% end %>
+
+<!-- グラフエリア -->
+<div style="width: 50%;">
+  <h2 style="font-size: 3em;">欠品リスク vs コスト（イメージ）</h2>
+  <canvas id="riskChart"></canvas>
+</div>
+
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+
+<script>
+
+console.log("ページ開始");
+
+document.addEventListener("DOMContentLoaded", function() {
+
+  const ctx = document.getElementById("riskChart");
+  if (!ctx) {
+    console.log("riskChartなし");
+    return;
+  }
+
+  // ✅ Chart生成
+  const chart = new Chart(ctx, {
+    type: "line",
+    data: {
+      labels: ["α=0.2"],
+      datasets: [
+        <% @keywords.each_with_index do |k, i| %>
+        {
+          label: "<%= k.name %>",
+          data: <%= raw all_dates.map { |d|
+            t = k.tech_trends.find { |x| x.date == d }
+            t ? t.score : nil
+          }.to_json.gsub("nil", "null") %>,
+
+          borderColor: "<%= ["red","blue","green","orange","purple","cyan"][i % 6] %>",
+          fill: false,
+
+          keywordId: <%= k.id %>
+        },
+        <% end %>
+      ]
+    }
+  });
+
+  // ✅ スライダー連動
+  const slider = document.getElementById("alphaSlider");
+  const output = document.getElementById("alphaValue");
+  const hidden = document.getElementById("alphaHidden");
+
+  function updateAlpha(val) {
+    val = parseFloat(val);
+    output.innerText = val.toFixed(2);
+    hidden.value = val;
+    slider.value = val;
+
+    const newRisk = 1 - val;
+    const newCost = val * 1000;
+
+    chart.data.labels = ["α=" + val.toFixed(2)];
+    chart.data.datasets[0].data = [newRisk];
+    chart.data.datasets[1].data = [newCost];
+
+    chart.update();
+  }
+
+  slider.oninput = function () {
+    updateAlpha(this.value);
+  };
+
+  window.changeAlpha = function (step) {
+    let val = parseFloat(slider.value) + step;
+    val = Math.max(0, Math.min(0.5, val));
+    updateAlpha(val);
+  };
+
+});
+
+// ✅ checkbox操作
+document.querySelectorAll('.kw-toggle').forEach(cb => {
+  cb.addEventListener('change', function() {
+
+    chart.data.datasets.forEach(ds => {
+      if (ds.keywordId == this.value) {
+        ds.hidden = !this.checked;
+      }
+    });
+
+    chart.update();
+  });
+});
+
+</script><% end %>

@@ -1,0 +1,13 @@
+# Read about fixtures at https://api.rubyonrails.org/classes/ActiveRecord/FixtureSet.html
+
+one:
+  parent_keyword: one
+  child_keyword: one
+  rank: 1
+  discovered_at: 2026-07-02 15:49:11
+
+two:
+  parent_keyword: two
+  child_keyword: two
+  rank: 1
+  discovered_at: 2026-07-02 15:49:11

@@ -1,0 +1,148 @@
+<!-- app/views/admin/tech_keywords/index.html.erb -->
+
+<h1>キーワード選択</h1>
+
+<% @candidates.each do |c| %>
+  <div>
+    <%= c.name %> :
+    <%= c.selected ? "ON" : "OFF" %>
+    <%= link_to "切替", admin_tech_candidate_path(c), method: :patch %>
+  </div>
+<% end %>
+
+<h1>Tech Keywords</h1>
+
+<table border="1">
+  <tr>
+    <th>Name</th>
+    <th>Latest Score</th>
+  </tr>
+
+  <% @keywords.each do |kw| %>
+    <tr>
+      <td><%= kw.name %></td>
+      <td>
+        <%= kw.tech_trends.order(date: :desc).first&.score || "N/A" %>
+      </td>
+    </tr>
+  <% end %>
+</table>
+
+<hr>
+
+<h2>表示フィルタ</h2>
+
+<div style="
+  display:flex;
+  flex-wrap:wrap;
+  gap:10px;
+  margin-bottom:20px;
+">
+
+  <% @keywords.each do |k| %>
+    <label style="
+      border:1px solid #ccc;
+      padding:5px 10px;
+      border-radius:5px;
+      white-space:nowrap;
+    ">
+      <input
+        type="checkbox"
+        class="kw-toggle"
+        value="<%= k.id %>"
+        checked>
+
+      <%= k.name %>
+    </label>
+  <% end %>
+
+</div>
+
+
+<h2>比較グラフ</h2>
+
+<canvas id="compareChart" style="height:400px;"></canvas>
+
+<script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+
+
+<%
+  all_dates = @keywords.flat_map { |k| k.tech_trends.map(&:date) }.uniq.sort
+%>
+
+<script>
+document.addEventListener("DOMContentLoaded", function() {
+
+  const ctx = document.getElementById("compareChart");
+  if (!ctx) return;
+
+  const chart = new Chart(ctx, {
+    type: "line",
+    data: {
+      
+labels: <%= raw all_dates.map(&:to_s).to_json %>,
+
+      datasets: [
+        <% @keywords.each_with_index do |k, i| %>
+        
+        <% trends_hash = k.tech_trends.index_by(&:date) %>
+
+        {
+          label: "<%= k.name %>",
+
+          data: <%= raw all_dates.map { |d|
+            t = trends_hash[d]
+            t ? t.score : nil
+          }.to_json %>,
+
+          borderColor: "<%= ["red","blue","green","orange","purple","cyan"][i % 6] %>",
+          borderWidth: 2,
+          spanGaps: true,
+          fill: false,
+
+          keywordId: <%= k.id %>
+        },
+        <% end %>
+      ]
+    }
+  });
+
+  // ✅ checkbox制御（これも戻す）
+  document.querySelectorAll('.kw-toggle').forEach(cb => {
+    cb.addEventListener('change', function() {
+
+      chart.data.datasets.forEach(ds => {
+        if (ds.keywordId == this.value) {
+          ds.hidden = !this.checked;
+        }
+      });
+
+      chart.update();
+    });
+  });
+
+});
+</script>
+
+<hr>
+
+<h2>新規キーワード（直近7日）</h2>
+
+<ul>
+
+  <% @new_keywords.each do |kw| %>
+
+    <li>
+      <%= kw.name %>
+    </li>
+
+  <% end %>
+
+</ul>
+
+<hr>
+
+<h2>Linux急騰原因 TOP5</h2>
+
+<ol>
+

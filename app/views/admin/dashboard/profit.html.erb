@@ -1,0 +1,42 @@
+# app\views\admin\dashboard\profit.html.erb
+
+<h2>利益グラフ</h2>
+
+<canvas id="profitChart"></canvas>
+
+<script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+
+<script>
+<h2>比較グラフ</h2>
+
+<canvas id="compareChart" style="height:400px;"></canvas>
+
+<script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+
+<script>
+document.addEventListener("DOMContentLoaded", function() {
+
+  const labels = <%= raw @keywords.first.tech_trends.order(:date).map(&:date).to_json %>;
+
+  const datasets = [
+    <% @keywords.each do |k| %>
+      {
+        label: "<%= k.name %>",
+        data: <%= raw k.tech_trends.order(:date).map(&:score).to_json %>,
+        borderColor: "<%= ["red","blue","green","orange","purple","cyan"][i % 6] %>",
+      },
+    <% end %>
+  ];
+
+  new Chart(document.getElementById('compareChart'), {
+    type: 'line',
+    data: {
+      labels: labels,
+      datasets: datasets
+    }
+  });
+
+});
+</script>
+
+</script>

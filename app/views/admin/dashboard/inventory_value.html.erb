@@ -1,0 +1,93 @@
+
+<h2>全在庫表示</h2>
+
+<canvas id="inventoryChart"></canvas>
+<p>テスト表示_5/2</p>
+
+<script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+
+<script>
+console.log("直書きJSテスト");
+</script>
+
+<script>
+document.addEventListener("DOMContentLoaded", function() {
+  console.log("JS開始");
+
+  const chartCanvas = document.getElementById("inventoryChart");
+
+  if (!chartCanvas) {
+    console.log("canvas見つからない");
+    return;
+  }
+
+
+  const labels = <%= raw(@labels.to_json) rescue '[]' %> || [];
+  const values = <%= raw(@values.to_json) rescue '[]' %> || [];
+  const valueData = <%= raw(@value_data.to_json) rescue '[]' %> || [];
+
+  console.log("labels:", labels);
+  console.log("values:", values);
+  console.log("valueData:", valueData);
+
+  if (labels.length === 0) {
+    console.log("データ空");
+    return;
+  }
+
+    // 在庫量
+  new Chart(chartCanvas, {
+    type: "line",
+    data: {
+      labels: labels,
+      datasets: [
+        {
+          label: "在庫数",
+          data: values,
+          borderColor: "green",
+          borderWidth: 2,
+          pointRadius: 2,
+          yAxisID: "y"
+        },
+        {
+          label: "在庫金額",
+          data: valueData,
+          borderColor: "red",
+          borderWidth:6,
+          pointRadius:4,
+          yAxisID: "y1"
+        }
+      ]
+    },
+    
+    options: {
+      responsive: true,
+
+      plugins: {
+        title: {
+          display: true,
+          text: "在庫数＋在庫金額統合版"
+        }
+      },
+      scales: {
+        y: {
+          type: "linear",
+          position: "left"
+        },
+        y1: {
+          type: "linear",
+          position: "right",
+          grid: {
+            drawOnChartArea: false
+          }
+        }
+      }
+    }
+  });
+});
+
+</script>
+
+<%= link_to "７号機（入出庫解析）",
+              admin_issues_path,
+              target: "_blank" %>

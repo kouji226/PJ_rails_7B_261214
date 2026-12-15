@@ -1,0 +1,25 @@
+<!DOCTYPE html>
+<html>
+  <head>
+    <title>PJRails260512</title>
+    <meta name="viewport" content="width=device-width,initial-scale=1">
+    <%= csrf_meta_tags %>
+    <%= csp_meta_tag %>
+
+    <%= stylesheet_link_tag 'application', media: 'all', 'data-turbolinks-track': 'reload' %>
+    <%= javascript_pack_tag 'application', 'data-turbolinks-track': 'reload' %>
+  </head>
+  
+  <body data-turbo="false">
+    <nav style="background: #333; padding: 10px;">
+      <%= link_to "ホームへ", articles_path, style: "color:white; margin-right:15px;" %>
+      <%= link_to "仕様書へ", specification_path, style: "color:white; margin-right:15px;" %>
+      <%= link_to "計算式へ", calculator_path, style: "color:white; margin-right:15px;" %>
+      <%= link_to "グラフへ", admin_issues_path, style: "color:white; margin-right:15px;" %>
+      <%= link_to "SAP概念", sap_path, style: "color:white;" %>
+    </nav>
+
+    <%= yield %>
+  </body>
+
+</html>

@@ -1,0 +1,175 @@
+#app/views/trends/index.html.erb
+
+<h1>技術トレンドダッシュボード</h1>
+
+<div style="margin-bottom:20px;">
+
+  <h2>前週比較</h2>
+
+  <table border="1" cellpadding="5">
+
+    <tr>
+      <th>カテゴリ</th>
+      <th>現在値</th>
+      <th>前週値</th>
+      <th>変化率</th>
+    </tr>
+
+    <tr>
+      <td>Linux</td>
+      <td><%= @linux_current.round(1) %></td>
+      <td><%= @linux_previous.round(1) %></td>
+      <td><%= @linux_change.round(1) %>%</td>
+    </tr>
+
+    <tr>
+      <td>AI</td>
+      <td><%= @ai_current.round(1) %></td>
+      <td><%= @ai_previous.round(1) %></td>
+      <td><%= @ai_change.round(1) %>%</td>
+    </tr>
+
+    <tr>
+      <td>情報漏洩</td>
+      <td><%= @leak_current.round(1) %></td>
+      <td><%= @leak_previous.round(1) %></td>
+      <td><%= @leak_change.round(1) %>%</td>
+    </tr>
+    
+    <tr>
+      <td>Linux脆弱性</td>
+
+      <td>
+        <%= @linux_vuln_current.round(1) %>
+      </td>
+
+      <td>
+        <%= @linux_vuln_previous.round(1) %>
+      </td>
+
+      <td>
+        <%= @linux_vuln_change.round(1) %>%
+      </td>
+    </tr>
+
+  </table>
+
+</div>
+
+<% if @linux_change > 30 %>
+  <p style="color:red;font-weight:bold;">
+    🚨 Linux急上昇
+  </p>
+<% end %>
+
+<% if @ai_change > 30 %>
+  <p style="color:red;font-weight:bold;">
+    🚨 AI急上昇
+  </p>
+<% end %>
+
+<% if @leak_change > 30 %>
+  <p style="color:red;font-weight:bold;">
+    🚨 情報漏洩急上昇
+  </p>
+<% end %>
+
+<script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+
+<canvas id="trendChart"></canvas>
+
+<script>
+
+const labels = [
+<%= raw @linux.keys.sort.map { |d|
+  "'#{d.strftime("%Y-%m-%d")}'"
+}.join(",") %>
+];
+
+const linux = [
+<%= raw @linux.values.map(&:to_f).join(",") %>
+];
+
+const ai = [
+<%= raw @ai.values.map(&:to_f).join(",") %>
+];
+
+const leak = [
+<%= raw @leak.values.map(&:to_f).join(",") %>
+];
+
+const linuxVuln = [
+<%= raw @linux_vuln.values.map(&:to_f).join(",") %>
+];
+
+new Chart(
+  document.getElementById("trendChart"),
+  {
+    type: "line",
+    data: {
+      labels: labels,
+      datasets: [
+
+        {
+          label: "Linux",
+          data: linux,
+          borderColor: "blue"
+        },
+
+        {
+          label: "AI",
+          data: ai,
+          borderColor: "red"
+        },
+
+        {
+          label: "情報漏洩",
+          data: leak,
+          borderColor: "green"
+        },
+
+        {
+          label: "Linux脆弱性",
+          data: linuxVuln,
+          borderColor: "purple"
+        }
+
+      ]
+    }
+  }
+);
+
+</script>
+
+
+<hr>
+
+<h2>新規キーワード（直近7日）</h2>
+
+<ul>
+
+  <% @new_keywords.each do |kw| %>
+
+    <li>
+      <%= kw.name %>
+    </li>
+
+  <% end %>
+
+</ul>
+
+<hr>
+
+<h2>Linux急騰原因 TOP5</h2>
+
+<ol>
+
+  <% @top_linux_keywords.each do |kw| %>
+
+    <li>
+      <%= kw.name %>
+    </li>
+
+  <% end %>
+
+</ol>

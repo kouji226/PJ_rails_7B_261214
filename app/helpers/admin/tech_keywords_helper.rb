@@ -1,0 +1,2 @@
+module Admin::TechKeywordsHelper
+end

@@ -1,0 +1,2 @@
+class TechTrend < ApplicationRecord
+end

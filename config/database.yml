@@ -1,0 +1,28 @@
+# SQLite. Versions 3.8.0 and up are supported.
+#   gem install sqlite3
+#
+#   Ensure the SQLite 3 gem is defined in your Gemfile
+#   gem 'sqlite3'
+#
+
+default: &default
+  adapter: postgresql
+  encoding: unicode
+  username: <%= ENV.fetch('DB_USER', 'rails_user') %>
+  password: <%= ENV.fetch('DB_PASSWORD', 'dirac700226') %>
+  host: <%= ENV.fetch('DB_HOST', 'localhost') %>
+  port: <%= ENV.fetch('DB_PORT', 54377) %>
+
+development:
+  <<: *default
+  database: pj_rails_7_restore  # docker-composeのPOSTGRES_DB（pj_rails_7）に合わせる場合は変更してください
+
+test:
+  <<: *default
+  database: pj_rails_7_test
+
+production:
+  <<: *default
+  database: pj_rails_7_production
+
+
